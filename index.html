@@ -386,7 +386,7 @@ footer a { color: var(--ink2); }
 <!-- HERO -->
 <section id="hero">
   <div class="hero-text fade-in">
-    <div class="kicker">Análisis · 51 grandes empresas · Datos FY2023</div>
+    <div class="kicker">Análisis · 51 grandes empresas · Resultados FY2023 · Capitalización 2024</div>
     <h1>¿Quién controla la economía mexicana?</h1>
     <p>Un mapa de los principales grupos empresariales de México y América Latina: <strong>51 grandes empresas seleccionadas por su relevancia económica</strong>, sus vínculos entre consejos de administración y el perfil de quienes toman las decisiones.</p>
   </div>
@@ -916,12 +916,30 @@ const LAYOUT_BASE   = {
   margin: { t: 8, r: 16, b: 40, l: 16 },
 };
 
+// ── Contexto BMV y PIB (comparación en PESOS, sin conversión de divisa) ─────
+// BMV: Reporte Anual 2024 de Bolsa Mexicana de Valores, p. 44 de 222, cuadro
+//   "Acciones Listadas en la BMV": capitalización de mercado al 31-dic-2024 = 8.5
+//   millones de millones de pesos (acciones nacionales, sin Mercado Global/SIC).
+//   https://bmv.com.mx/docs-pub/reporteAnualDictaminado/Reporte%20Anual%202024%20Bolsa%20Mexicana%20de%20Valores%20.pdf
+// PIB: INEGI, boletín PIB por Entidad Federativa 2024 (5-dic-2025), p. 1: PIB nacional a
+//   precios de mercado 2024 = 33 506 847 millones de pesos corrientes.
+//   https://www.inegi.org.mx/contenidos/saladeprensa/boletines/2025/pibent/PIBE2024_CP.pdf
+// Muestra: suma de mc_mxn (Refinitiv/Eikon, capturados ago-2024 a feb-2025), así que
+//   ambos porcentajes son aproximados a cierre de 2024.
+const BMV_TOTAL_MXN_B = 8500;                          // 8.5 billones de pesos (mil millones)
+const PIB_2024_MXN_B  = 33506.847;                     // 33.5 billones de pesos corrientes
+const FX_MXN_USD      = 17.15;                         // = FX en build_data.py
+const N_CON_MC        = COMPANIES_DATA.length;         // empresas con capitalización (47)
+const SAMPLE_MXN_B    = COMPANIES_DATA.reduce((s, c) => s + (c.mc_mxn || 0), 0) / 1000; // ~7018
+const BMV_COVERAGE    = SAMPLE_MXN_B / BMV_TOTAL_MXN_B;  // ~0.83 (muestra / BMV)
+const PIB_SHARE       = SAMPLE_MXN_B / PIB_2024_MXN_B;   // ~0.21 (muestra / PIB 2024)
+
 // ── Hero KPIs ────────────────────────────────────────────────────────────────
 document.getElementById('hero-kpis').innerHTML = `
   <div class="kpi">
     <div class="kpi-n">$${STATS.total_mktcap.toFixed(0)}<span>B</span></div>
     <div class="kpi-l">Market cap · USD</div>
-    <div class="kpi-sub">51 empresas BMV · ≈ 28% del PIB mexicano</div>
+    <div class="kpi-sub">${N_CON_MC} empresas · ≈ ${(PIB_SHARE*100).toFixed(0)}% del PIB 2024 · ≈ ${(BMV_COVERAGE*100).toFixed(0)}% de la BMV</div>
   </div>
   <div class="kpi">
     <div class="kpi-n">${STATS.pct_interlocked}<span>%</span></div>
@@ -1016,23 +1034,13 @@ if (pctLbl) pctLbl.textContent = STATS.pct_interlocked;
   } catch(e) { console.error('Community graph:', e); }
 })();
 
-// ── Contexto BMV: capitalización total del mercado accionario mexicano ───────
-// Fuente: Informe Anual Integrado BMV 2024 — apartado "Capitalización de Mercado":
-//   total emisoras nacionales = 8.5 billones MXN (≈20% del PIB; IPC ≈ 84% del total).
-// Comparamos en PESOS para evitar conversión de divisa. FX debe coincidir con el
-// del pipeline (build_data.py). Los market caps de la muestra se capturaron durante
-// 2024 (ago-2024 a feb-2025), por lo que el "% de la BMV" es aproximado a cierre 2024.
-const BMV_TOTAL_MXN_B = 8500;                          // 8.5 billones de pesos (mil millones)
-const FX_MXN_USD      = 17.15;                         // = FX en build_data.py
-const SAMPLE_MXN_B    = STATS.total_mktcap * FX_MXN_USD; // 409 USD B → ~7014 mil M MXN
-const BMV_COVERAGE    = SAMPLE_MXN_B / BMV_TOTAL_MXN_B;  // ~0.825 (muestra / BMV)
 const slimPctBMV      = STATS.slim_pct * BMV_COVERAGE;
 
 // ── Insight Slim ────────────────────────────────────────────────────────────
 document.getElementById('insight-slim').innerHTML =
   `<strong>El grupo Slim concentra el ${STATS.slim_pct}% del valor bursátil de la muestra</strong> a través de 5 empresas listadas — lo que equivale a aproximadamente el <strong>${slimPctBMV.toFixed(1)}% de toda la Bolsa Mexicana de Valores</strong> (capitalización de cierre 2024). ` +
   `Grupo México alcanza el ${STATS.gmexico_pct}% de la muestra con solo 2 compañías — la mayor concentración de valor por empresa del universo analizado. ` +
-  `En conjunto, las ${STATS.n_companies} empresas analizadas cubren cerca del ${(BMV_COVERAGE*100).toFixed(0)}% del mercado accionario mexicano. ` +
+  `En conjunto, las ${N_CON_MC} empresas con capitalización cubren cerca del ${(BMV_COVERAGE*100).toFixed(0)}% del mercado accionario mexicano. ` +
   `El análisis de red muestra que la comunidad Slim comparte directores con exfuncionarios de Hacienda, NAFIN y Pemex. ` +
   `BAL (Baillères) es el grupo más cohesionado: sus 5 empresas forman una comunidad perfectamente delimitada, con hasta 8 directores compartidos entre pares.`;
 
