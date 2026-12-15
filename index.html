@@ -931,7 +931,18 @@ const PIB_2024_MXN_B  = 33506.847;                     // 33.5 billones de pesos
 const FX_MXN_USD      = 17.15;                         // = FX en build_data.py
 const N_CON_MC        = COMPANIES_DATA.length;         // empresas con capitalización (47)
 const SAMPLE_MXN_B    = COMPANIES_DATA.reduce((s, c) => s + (c.mc_mxn || 0), 0) / 1000; // ~7018
-const BMV_COVERAGE    = SAMPLE_MXN_B / BMV_TOTAL_MXN_B;  // ~0.83 (muestra / BMV)
+// Empresas de la muestra que NO cotizaban en la BMV al 31-dic-2024, según su clave (RIC) de Refinitiv en
+//   shareholders_clean.csv: Bachoco (BACHOCOB.MX^B24, salió en 2024), Sanborns (GSANBORB1.MX^K23, salió en 2023),
+//   BBB Foods (TBBB.K, cotiza en Nueva York) y Altos Hornos de México (sin RIC, cotización suspendida).
+//   No cuentan para el % de la BMV. Fresnillo (FRES.L, clave de Londres) se deja: falta confirmar su listado en la BMV.
+const FUERA_BMV       = ['205_Industrias Bachoco SAB de CV', '192_Grupo Sanborns SAB de CV',
+                         '056_Bbb Foods Inc', '011_Altos Hornos de Mexico SAB de CV'];
+const EN_BMV          = COMPANIES_DATA.filter(c => !FUERA_BMV.includes(c.id));
+const N_EN_BMV        = EN_BMV.length;                 // 43
+const SAMPLE_BMV_MXN_B = EN_BMV.reduce((s, c) => s + (c.mc_mxn || 0), 0) / 1000; // ~6816
+const BMV_COVERAGE    = SAMPLE_BMV_MXN_B / BMV_TOTAL_MXN_B;  // ~0.80 (empresas de la muestra que cotizan en la BMV / BMV)
+// % de la BMV de un grupo: suma en pesos de sus empresas que cotizan en la BMV, entre la capitalización de la BMV
+const grupoPctBMV     = grp => EN_BMV.filter(c => c.group === grp).reduce((s, c) => s + (c.mc_mxn || 0), 0) / 1000 / BMV_TOTAL_MXN_B * 100;
 const PIB_SHARE       = SAMPLE_MXN_B / PIB_2024_MXN_B;   // ~0.21 (muestra / PIB 2024)
 
 // ── Hero KPIs ────────────────────────────────────────────────────────────────
@@ -939,7 +950,7 @@ document.getElementById('hero-kpis').innerHTML = `
   <div class="kpi">
     <div class="kpi-n">$${STATS.total_mktcap.toFixed(0)}<span>B</span></div>
     <div class="kpi-l">Market cap · USD</div>
-    <div class="kpi-sub">${N_CON_MC} empresas · ≈ ${(PIB_SHARE*100).toFixed(0)}% del PIB 2024 · ≈ ${(BMV_COVERAGE*100).toFixed(0)}% de la BMV</div>
+    <div class="kpi-sub">${N_CON_MC} empresas · ≈ ${(PIB_SHARE*100).toFixed(0)}% del PIB 2024 · ≈ ${(BMV_COVERAGE*100).toFixed(0)}% de la BMV (${N_EN_BMV} cotizan en ella)</div>
   </div>
   <div class="kpi">
     <div class="kpi-n">${STATS.pct_interlocked}<span>%</span></div>
@@ -1034,13 +1045,13 @@ if (pctLbl) pctLbl.textContent = STATS.pct_interlocked;
   } catch(e) { console.error('Community graph:', e); }
 })();
 
-const slimPctBMV      = STATS.slim_pct * BMV_COVERAGE;
+const slimPctBMV      = grupoPctBMV('Slim');
 
 // ── Insight Slim ────────────────────────────────────────────────────────────
 document.getElementById('insight-slim').innerHTML =
-  `<strong>El grupo Slim concentra el ${STATS.slim_pct}% del valor bursátil de la muestra</strong> a través de 5 empresas listadas — lo que equivale a aproximadamente el <strong>${slimPctBMV.toFixed(1)}% de toda la Bolsa Mexicana de Valores</strong> (capitalización de cierre 2024). ` +
+  `<strong>El grupo Slim concentra el ${STATS.slim_pct}% del valor bursátil de la muestra</strong> a través de 5 empresas. Sus 4 empresas que cotizaban en la Bolsa a fines de 2024 (Sanborns salió en 2023) equivalen a aproximadamente el <strong>${slimPctBMV.toFixed(1)}% de toda la Bolsa Mexicana de Valores</strong> (capitalización de cierre 2024). ` +
   `Grupo México alcanza el ${STATS.gmexico_pct}% de la muestra con solo 2 compañías — la mayor concentración de valor por empresa del universo analizado. ` +
-  `En conjunto, las ${N_CON_MC} empresas con capitalización cubren cerca del ${(BMV_COVERAGE*100).toFixed(0)}% del mercado accionario mexicano. ` +
+  `En conjunto, las ${N_EN_BMV} empresas de la muestra que cotizaban en la BMV a fines de 2024 suman cerca del ${(BMV_COVERAGE*100).toFixed(0)}% del mercado accionario mexicano. ` +
   `El análisis de red muestra que la comunidad Slim comparte directores con exfuncionarios de Hacienda, NAFIN y Pemex. ` +
   `BAL (Baillères) es el grupo más cohesionado: sus 5 empresas forman una comunidad perfectamente delimitada, con hasta 8 directores compartidos entre pares.`;
 
@@ -1117,7 +1128,7 @@ const groups = GROUPS_DATA.filter(g => g.group !== 'Otro').concat(
     const colors = gs.map(g => g.color);
     let values, denomMxnB;
     if (mode === 'bmv') {
-      values = gs.map(g => +(g.mktcap_pct * BMV_COVERAGE).toFixed(2));
+      values = gs.map(g => +grupoPctBMV(g.group).toFixed(2));
       const rest = +(100 - values.reduce((a, b) => a + b, 0)).toFixed(2);
       labels.push('Resto del mercado BMV');
       values.push(rest);
@@ -1157,7 +1168,7 @@ const groups = GROUPS_DATA.filter(g => g.group !== 'Otro').concat(
 
   const note = {
     muestra: 'Denominador: suma del market cap de las 51 empresas analizadas ≈ $7.0 billones MXN. Cada porción es el % del valor de la muestra.',
-    bmv: 'Denominador: capitalización total del mercado accionario mexicano = $8.5 billones MXN (Informe Anual Integrado BMV 2024). «Resto del mercado» = emisoras fuera de la muestra. Los market caps de la muestra se capturaron durante 2024; el % de la BMV es aproximado a cierre 2024.',
+    bmv: 'Denominador: capitalización del mercado accionario mexicano al 31-dic-2024 = $8.5 billones MXN (Reporte Anual 2024 de la BMV, p. 44; acciones nacionales, sin el SIC). Cada grupo suma solo sus empresas que cotizaban en la BMV: no cuentan Bachoco y Sanborns, que salieron de la Bolsa, BBB Foods, que cotiza en Nueva York, ni Altos Hornos, suspendida. «Resto del mercado» = emisoras fuera de la muestra. Los market caps de la muestra se capturaron entre agosto de 2024 y febrero de 2025: el % de la BMV es aproximado a cierre de 2024.',
   };
   const noteEl = document.getElementById('bmv-context-note');
 
